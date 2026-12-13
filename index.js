@@ -135,21 +135,38 @@ export function apply(ctx, config) {
   // layer mounts the endpoint through `session/new`; without a harness `tools`
   // service there is nothing to offer, so the mount stays off.
   const bridgeScript = fileURLToPath(new URL('./lib/mcp-bridge.js', import.meta.url))
-  if (typeof ctx.tools?.getAll === 'function') {
-    // `agents`, `sessions` and `approval` are read through optional lookups: a
-    // profile without one keeps working, and cordis refuses plain property
-    // access to a service this plugin never declared.
+  // `agents`, `sessions` and `approval` are read through optional lookups: a
+  // profile without one keeps working, and cordis refuses plain property access
+  // to a service this plugin never declared.
+  const agentRegistry = ctx.get?.('agents')
+  const sessionRegistry = ctx.get?.('sessions')
+
+  // The cards an agent's own tool calls become need only the session registry:
+  // they are harness events appended to the running session. Tying them to the
+  // tool-listing capability below is what made a phone show no tool calls at
+  // all — this harness lists tools by another name, but the cards were skipped
+  // along with the bridge.
+  if (sessionRegistry !== undefined) {
+    setSessionAccessors({
+      agents: agentRegistry,
+      sessions: sessionRegistry,
+      tools: ctx.tools,
+    })
+    ctx.effect(() => () => setSessionAccessors(undefined))
+  }
+
+  // The MCP endpoint needs to enumerate this profile's tools, and harnesses
+  // differ in how: `getAll()` in some, `schemas()`/`definitions()` in others.
+  // Any of the three is enough to serve `/list`.
+  const canEnumerate =
+    typeof ctx.tools?.getAll === 'function' ||
+    typeof ctx.tools?.schemas === 'function' ||
+    typeof ctx.tools?.definitions === 'function'
+  if (canEnumerate) {
     const bridge = startToolsBridge({
       tools: ctx.tools,
-      agents: ctx.get?.('agents'),
-      sessions: ctx.get?.('sessions'),
-    })
-    // Same accessors feed the agent-tool cards: an agent's own bash call has no
-    // other route into the transcript.
-    setSessionAccessors({
-      agents: ctx.get?.('agents'),
-      sessions: ctx.get?.('sessions'),
-      tools: ctx.tools,
+      agents: agentRegistry,
+      sessions: sessionRegistry,
     })
     setToolsBridge({ ready: bridge.ready, token: bridge.token, script: bridgeScript })
     ctx.effect(() => () => {
