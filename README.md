@@ -81,6 +81,21 @@
 
 ## 工具：让 agent 走本机的工具
 
+桥接开的时候，harness 的工具会以 `dsh_` 前缀通过 MCP 交给 agent：`/list` 从 `ctx.tools` 取当前会话可见的工具，去掉 `cv_code` 自己（会让 agent 调到自己）和 `deferLoading` 的（那些要先 `ToolSearch` 才可调）。调用回到 `/call`，在 host 里执行，所以审批、cwd、日志都还是这个会话的。
+
+agent 自带的工具（CodeBuddy 的 `Bash` / `PowerShell`、OpenCode 的 `bash`）不经过这条路，它们跑在 agent 自己进程里。能把它们显示出来，靠的是 ACP 的 `tool_call` / `tool_call_update` 通知，写成和原生模型同样的三件事：`assistant/message`（带 `tool-call` 块）声明 → `tool/call` → `tool/result`。顺序不是讲究：格式要求每个 `tool/call` 之前先有声明，否则整份日志会加载失败。
+
+卡片上那行内容有两处容易错，都已经按实际报文修正：
+
+| 显示 | 来源 | 之前错在哪 |
+|---|---|---|
+| 执行的命令 | `terminal/create` 的 `command` | agent 只在第一次通知里给标题、不给 `rawInput`，卡片于是显示 `{}` |
+| 命令输出 | `content` 块里的 `content.content.text`（ACP 是嵌套的） | 读 `block.text` 读不到，回落到工具名，每张卡片都写着 `tool` |
+
+命令交给谁执行也按 agent 的写法决定：带 `;` `|` `2>&1` `/dev/null` `pwd` `ls` 这类 POSIX 语法的，Windows 上走 Git 自带的 `bash -lc`，其余走平台默认 shell。之前一律 cmd.exe，`pwd; ls | head` 一条都跑不出来，agent 回报的就是"命令工具没有任何输出"。
+
+审批只在 agent 主动发 `session/request_permission` 时才介入。`never` 策略（`danger-full-access` 预设）下不询问也不拦，回落到通道自己的权限模式——否则每次请求都被秒拒，agent 会把整轮当失败中止。
+
 ## 系统提示注入的三档
 
 ## 与 T3 Code 的设计对齐

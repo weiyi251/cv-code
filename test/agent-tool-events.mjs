@@ -12,7 +12,12 @@
  */
 
 import assert from 'node:assert/strict'
-import { appendAgentTool, closeAgentTools, setSessionAccessors } from '../lib/tools-bridge.js'
+import {
+  appendAgentTool,
+  attachAgentCommand,
+  closeAgentTools,
+  setSessionAccessors,
+} from '../lib/tools-bridge.js'
 
 let checks = 0
 const check = (name, actual, expected) => {
@@ -131,6 +136,52 @@ check('回合结束时补齐中断结果', [closed, written.at(-1).type], [1, 't
 check('中断结果标记为错误', written.at(-1).data.message.isError, true)
 check('中断结果关联 callId', written.at(-1).data.message.toolCallId, 'call-11')
 check('关闭后没有遗留', closeAgentTools('session-1'), 0)
+
+// An agent that runs its own tool opens the call with a title and no input at
+// all; the command only arrives later, as a `terminal/create`. The card waits for
+// it instead of claiming the agent ran `{}`.
+written.length = 0
+appendAgentTool({
+  sessionId: 'session-1',
+  callId: 'call-12',
+  name: 'Bash',
+  arguments: {},
+  phase: 'call',
+})
+check('没有输入时不写卡片', written.length, 0)
+check('命令到达才写调用', attachAgentCommand('session-1', 'gh auth status 2>&1'), true)
+check('卡片带上真实命令', written.map((entry) => entry.type), ['assistant/message', 'tool/call'])
+check('命令写进参数', JSON.parse(written[1].data.arguments), { command: 'gh auth status 2>&1' })
+check('声明里的参数与调用一致', JSON.parse(written[0].data.message.content[0].arguments), {
+  command: 'gh auth status 2>&1',
+})
+appendAgentTool({
+  sessionId: 'session-1',
+  callId: 'call-12',
+  name: 'tool',
+  phase: 'result',
+  output: 'Logged in to github.com',
+})
+check('结果接在同一张卡片上', written.map((entry) => entry.type).slice(-1), ['tool/result'])
+check('结果内容不被标签顶替', written.at(-1).data.message.content, [
+  { type: 'text', text: 'Logged in to github.com' },
+])
+
+// Nothing ever filled it in: the turn still has to close it.
+appendAgentTool({
+  sessionId: 'session-1',
+  callId: 'call-13',
+  name: 'Read',
+  arguments: {},
+  phase: 'call',
+})
+check('未拿到输入的调用还没写', written.length, 3)
+check('回合结束补上它', closeAgentTools('session-1'), 1)
+check('补上的是声明调用与中断结果', written.slice(-2).map((entry) => entry.type), [
+  'tool/call',
+  'tool/result',
+])
+check('未完成调用标记为错误', written.at(-1).data.message.isError, true)
 
 // No session, no step: nothing may be written and nothing may throw.
 const beforeMissing = written.length
