@@ -102,6 +102,8 @@ agent 自带的工具（CodeBuddy 的 `Bash` / `PowerShell`、OpenCode 的 `bash
 
 思考块也跟着切：工具调用到达时正在写的思考块收尾，下一段思考另起一块（之前只有正文块会收，思考块一直开着）。
 
+**但最终排版还由 DSH 自己的「对话显示方式」决定。** 桌面端默认是 `standard`（`dsh-client-ui-chat`：`stepGrouping: 'collapsed'`、`foldCompletedTurns: true`），这个模式**故意把整轮所有步骤的过程——思考加工具卡片——收进同一个折叠组**，原生模型也一样。要看到「思考 → 卡片 → 思考 → 卡片」逐条交替，得把 设置 → 通用 → 显示 → 对话显示方式 切成 `verbose`（详细），那是唯一 `stepGrouping: 'none'`、`foldCompletedTurns: false` 的模式。切了之后如果桥接的回合仍然全堆在一起而原生正常，那就是切 step 没生效，问题在插件侧。
+
 插话能在当前任务里生效，靠的是盯住会话里的 `agent/inbox/spliced`：用户在中途发的消息先进 durable inbox，harness 只在 step / turn 边界读它。直接接入的模型下一个 step 就到边界，而 ACP 一次 prompt 覆盖整轮，不到边界就永远看不见。所以插件每 300ms 检查一次，发现有人的消息进来、且当前没有正在跑的工具，就 `session/cancel` 把这一步收掉，让 harness 立刻开下一轮带上这条消息——和原生模型在工具结束后看到它的时机一致。运行上下文（`source.kind = runtime-context`）走同一个队列，不算插话。
 
 ## 系统提示注入的三档
