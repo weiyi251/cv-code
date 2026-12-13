@@ -13,7 +13,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { StepStream } from '../lib/acp.js'
+import { endsStep, StepStream } from '../lib/acp.js'
 
 let checks = 0
 const check = (name, actual, expected) => {
@@ -111,5 +111,17 @@ try {
 }
 check('pump 的失败由这一步骤抛出', caught?.message, 'agent died')
 check('失败后回合算结束', broken.done, true)
+
+// Which update ends a round. The regression this locks: the boundary used to be
+// gated on the "already on a card" set, which a call fills with its FIRST update
+// (`in_progress`), so every completion was skipped and no round ever ended.
+const cut = new Set()
+check('开始不算结束', endsStep('in_progress', 'call-1', cut), false)
+check('完成算结束', endsStep('completed', 'call-1', cut), true)
+cut.add('call-1')
+check('同一个调用只结束一次', endsStep('completed', 'call-1', cut), false)
+check('失败也算结束', endsStep('failed', 'call-2', cut), true)
+check('没有 id 也结束', endsStep('completed', '', new Set()), true)
+check('别的状态不算', endsStep('pending', 'call-3', cut), false)
 
 console.log(process.exitCode === 1 ? `${checks} checks, failures above` : 'all checks passed')
