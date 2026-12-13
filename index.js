@@ -184,6 +184,17 @@ export function apply(ctx, config) {
     setApprovalBridge(async ({ sessionId, toolName, reason }) => {
       const agent = agents?.get?.(sessionId)
       if (agent === undefined) return 'unavailable'
+      // A session on the deterministic `never` policy rejects every request
+      // without ever showing it, and an ACP agent reads that rejection as "stop
+      // the turn" (CodeBuddy does, with ABORTED). The agent's own permission
+      // mode already allowed the call, and this bridge cannot confine the
+      // agent's process anyway, so that mode stands. Otherwise "no prompts"
+      // would mean "no tools" for every bridged agent.
+      try {
+        if (approval.effectivePolicy?.(agent.session) === 'never') return 'unavailable'
+      } catch {
+        // A missing projection is not a policy; ask as usual.
+      }
       try {
         return await approval.request({ agent, toolName, reason })
       } catch {
