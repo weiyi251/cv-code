@@ -99,7 +99,9 @@ T3 Code 是这个插件的参照实现：它把厂商 CLI 当 ACP agent 接入�
 | 客户端执行 `fs/*`、`terminal/*` | 声明并实现，走 `ctx.tools` | ✅（依赖 agent 委托） |
 | `session/request_permission` → 审批 UI | 接 `ctx.approval`，结果映射回选项 | ✅ |
 | 终止整棵进程树 | Windows `taskkill /T`，启动时回收残留 | ✅ |
-| 工具调用落成卡片 | 写 `tool/call` + `tool/result` 事件 | ✅ |
+| 工具调用落成卡片 | 先写 `assistant/message`（带 `tool-call` 块）声明，再写 `tool/call` + `tool/result` | ✅ |
+
+工具卡片这条不是随便写的三连：会话格式要求**每个 `tool/call` 都由同一 step 里更早的一条 `assistant/message` 用 `tool-call` 块声明**（id / name / arguments 三者一致）。直接接线时是模型自己写的这条消息；ACP agent 自己跑工具，harness 侧没有这条消息可挂，所以插件必须补写。少写这一步不会有任何报错——事件照常进日志——但那个会话从此**再也打不开**：加载时校验器在 `relationships.ts` 抛 `tool/call … has no advertised tool lifecycle`，整份日志被判为坏日志。同理，被声明过的调用必须在同一个 step 里收到 `tool/result`，否则 `step/end` 会因“有未结算的调用”而拒绝加载，所以回合结束时由 `closeAgentTools()` 补一条中断结果。
 
 ### 两处已知差异
 
