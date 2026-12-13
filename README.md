@@ -96,11 +96,15 @@ agent 自带的工具（CodeBuddy 的 `Bash` / `PowerShell`、OpenCode 的 `bash
 
 审批只在 agent 主动发 `session/request_permission` 时才介入。`never` 策略（`danger-full-access` 预设）下不询问也不拦，回落到通道自己的权限模式——否则每次请求都被秒拒，agent 会把整轮当失败中止。
 
-**一个工具回合 = 一个 harness step**，这样显示才和原生一致。聊天区给每个 step 只画一条 `assistant-step` 节点，锚点是这一步第一条可见增量；工具卡片是各自的节点，锚在自己的 `tool/call` 上。所以只要整轮塞在一个 step 里，所有思考必然画在那条节点上（在上面），所有卡片必然画在它后面（在下面）——这就是"它一直在那个思考里想，卡片全排在后面"。原生模型每个模型回合就是一个 step，天然交替。
+**一个 step 只放一样东西：要么是流出来的内容，要么是一张卡片。** 聊天区给每个 step 只画一条 `assistant-step` 节点，锚点是这一步第一条可见增量；工具卡片是各自的节点，锚在自己的 `tool/call` 上。所以整轮塞在一个 step 里时，所有思考必然画在一条节点上（在上面），所有卡片必然画在它后面（在下面）——这就是"它一直在那个思考里想，卡片全排在后面"。
 
-桥接的做法：一个工具回合收尾时，插件把这一步结束掉，并往 harness 的 `next-step` 注入一条 `runtime-context` 消息（harness 只在 step 边界读这个队列，也从不把 `runtime-context` 写进聊天记录，所以它只是一次边界，不是一条用户消息）。agent 完全不受影响——`session/prompt` 一直在跑，下一步只是继续读同一个 prompt 的后续通知。每个 step 的块号从 0 重新编号，因为 harness 每步单独组装流。工具调用没产生任何流内容时不切（否则会多出一个只有占位文字的空白步）；注入不可用时也不切，行为回落到"整轮一步"。
+而且卡片不能和文字挤在同一步里，这不是排版偏好，是渲染机制决定的：卡片必须先写一条带 `tool-call` 块的 `assistant/message` 作声明（会话格式要求，否则整份日志加载失败），而客户端收到一条 `assistant/message` 就把这一步的块**整份替换**成这条消息的内容（`dsh-client-ui-chat` 的 `assistant-step`：`settleMessage`）。于是声明写在有文字的那一步里时，那一步的文字会**先消失**，直到这一步自己的消息到达才回来——每个工具调用闪一次，长回合里就是一直在闪、行高反复塌陷，看起来像整块重渲染。
 
-思考块也跟着切：工具调用到达时正在写的思考块收尾，下一段思考另起一块（之前只有正文块会收，思考块一直开着）。
+桥接的做法因此是"换场"：内容要来了、这一步已经是卡片 → 先把这一步结束掉；卡片要来了、这一步已经有内容 → 同样先结束掉。边界靠往 harness 的 `next-step` 注入一条 `runtime-context` 消息（harness 只在 step 边界读这个队列，也从不把它写进聊天记录，所以它只是一次边界，不是一条用户消息）。agent 完全不受影响——`session/prompt` 一直在跑，下一步只是继续读同一个 prompt 的后续通知。每个 step 的块号从 0 重新编号，因为 harness 每步单独组装流。
+
+边界只是"请求"：harness 读完当前这一步才会开下一步，在那之前写进去的东西都算在前一步里。所以切完要等一下——插件盯住会话里最新的 `step/start`，位置变了才继续往下流，卡片才真的落在新的一步里。调用还没收尾时不切（一个 step 带着未结算的调用会让整份日志加载失败）；注入不可用时不切，行为回落到"整轮一步"。
+
+思考块也跟着切：工具调用到达时正在写的思考块收尾，下一段思考另起一块，所以每一步的思考和它自己的卡片是挨着的。
 
 **但最终排版还由 DSH 自己的「对话显示方式」决定。** 桌面端默认是 `standard`（`dsh-client-ui-chat`：`stepGrouping: 'collapsed'`、`foldCompletedTurns: true`），这个模式**故意把整轮所有步骤的过程——思考加工具卡片——收进同一个折叠组**，原生模型也一样。要看到「思考 → 卡片 → 思考 → 卡片」逐条交替，得把 设置 → 通用 → 显示 → 对话显示方式 切成 `verbose`（详细），那是唯一 `stepGrouping: 'none'`、`foldCompletedTurns: false` 的模式。切了之后如果桥接的回合仍然全堆在一起而原生正常，那就是切 step 没生效，问题在插件侧。
 
@@ -224,6 +228,7 @@ node test/attachments.mjs # 图片与文件的两种形态（含 resource / reso
 node test/permission.mjs # 审批结果映射、只读通道拒写、无可选项不静默放行
 node test/tools-bridge.mjs # 工具列表/调用/断开即 abort
 node test/mcp-bridge.mjs   # MCP stdio 转发（tools/list、tools/call、取消）
+node test/step-order.mjs   # 一步只放内容或卡片：假 agent 跑一轮，逐步检查写进日志的东西
 ```
 
 真实链路验证（需要装好 agent 并登录）：

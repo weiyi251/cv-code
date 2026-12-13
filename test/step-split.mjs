@@ -13,7 +13,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { endsStep, StepStream } from '../lib/acp.js'
+import { mayCut, StepStream } from '../lib/acp.js'
 
 let checks = 0
 const check = (name, actual, expected) => {
@@ -112,16 +112,42 @@ try {
 check('pump 的失败由这一步骤抛出', caught?.message, 'agent died')
 check('失败后回合算结束', broken.done, true)
 
-// Which update ends a round. The regression this locks: the boundary used to be
-// gated on the "already on a card" set, which a call fills with its FIRST update
-// (`in_progress`), so every completion was skipped and no round ever ended.
-const cut = new Set()
-check('开始不算结束', endsStep('in_progress', 'call-1', cut), false)
-check('完成算结束', endsStep('completed', 'call-1', cut), true)
-cut.add('call-1')
-check('同一个调用只结束一次', endsStep('completed', 'call-1', cut), false)
-check('失败也算结束', endsStep('failed', 'call-2', cut), true)
-check('没有 id 也结束', endsStep('completed', '', new Set()), true)
-check('别的状态不算', endsStep('pending', 'call-3', cut), false)
+// Which boundary is safe. The regression this locks: a step that ends with a
+// call still unresolved is refused by the session loader, so a card may only
+// start its own step when nothing else is running — and the call being written
+// into that step does not count as running.
+check('没有在跑的调用就能切', mayCut(new Set(), 'call-1'), true)
+check('别的调用还在跑就不切', mayCut(new Set(['call-1', 'call-2']), 'call-1'), false)
+check('只有自己要写的调用可以切', mayCut(new Set(['call-1']), 'call-1'), true)
+check('空 id 只挡住别的调用', mayCut(new Set(['call-1']), ''), false)
+
+// A card's step already has its Assistant message, so it must not be padded
+// with the placeholder meant for a step that produced nothing at all.
+const carded = new StepStream(
+  (async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+    yield { type: 'reasoning-delta', index: 0, text: '想一想' }
+    yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: '想一想' } }
+    yield { type: 'cv-cut', from: { turn: 1, step: 1 } }
+    yield { type: 'cv-ad' }
+    yield { type: 'cv-cut', from: { turn: 1, step: 2 } }
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text: '答案' }
+    yield { type: 'block-end', index: 0, block: { type: 'text', text: '答案' } }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  })(),
+)
+void carded.drive()
+const thought = await step(carded)
+check('第一段还是思考', thought[0].type, 'block-start')
+const cardStep = await step(carded)
+check('卡片那步不补占位文字', cardStep.map((chunk) => chunk.type), ['finish'])
+const answerStep = await step(carded)
+check(
+  '答案在自己的步里',
+  answerStep.map((chunk) => chunk.type),
+  ['block-start', 'text-delta', 'block-end', 'finish'],
+)
+check('回合结束', carded.done, true)
 
 console.log(process.exitCode === 1 ? `${checks} checks, failures above` : 'all checks passed')
