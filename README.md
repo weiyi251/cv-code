@@ -96,6 +96,10 @@ agent 自带的工具（CodeBuddy 的 `Bash` / `PowerShell`、OpenCode 的 `bash
 
 审批只在 agent 主动发 `session/request_permission` 时才介入。`never` 策略（`danger-full-access` 预设）下不询问也不拦，回落到通道自己的权限模式——否则每次请求都被秒拒，agent 会把整轮当失败中止。
 
+思考块按步骤切分：agent 每报一次工具调用，正在写的思考块就收尾，下一段思考另起一块。之前只有正文块会这么切，思考块一直开着，一次 ACP 回合里所有思考和所有工具卡片都挤在同一个 `思考` 里——看起来就是"它一直在那个思考里想，卡片全排在后面"。直接接入的模型每个 step 一块，所以对照很明显。
+
+插话能在当前任务里生效，靠的是盯住会话里的 `agent/inbox/spliced`：用户在中途发的消息先进 durable inbox，harness 只在 step / turn 边界读它。直接接入的模型下一个 step 就到边界，而 ACP 一次 prompt 覆盖整轮，不到边界就永远看不见。所以插件每 300ms 检查一次，发现有人的消息进来、且当前没有正在跑的工具，就 `session/cancel` 把这一步收掉，让 harness 立刻开下一轮带上这条消息——和原生模型在工具结束后看到它的时机一致。运行上下文（`source.kind = runtime-context`）走同一个队列，不算插话。
+
 ## 系统提示注入的三档
 
 ## 与 T3 Code 的设计对齐
