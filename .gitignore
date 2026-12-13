@@ -1,0 +1,10 @@
+# Build output: the tarball and zip are attached to GitHub releases instead.
+dist/
+
+# Debug logs and error captures from probing vendor CLIs.
+*.log
+*.err
+
+node_modules/
+.DS_Store
+Thumbs.db

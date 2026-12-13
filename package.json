@@ -1,0 +1,32 @@
+{
+  "name": "@local/cv-code",
+  "version": "1.0.5",
+  "private": true,
+  "type": "module",
+  "description": "ACP agents as harness models: sessions that survive restarts, tools that show up as cards, and approvals that go through the harness",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "test/**/*.mjs"
+  ]
+}

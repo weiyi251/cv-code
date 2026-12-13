@@ -1,0 +1,5 @@
+- insert:
+    - id: cv-code
+      name: '@local/cv-code'
+      config:
+        channels: []

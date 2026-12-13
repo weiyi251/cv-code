@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Subscription bridge</title>
+  <g stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none">
+    <path d="M9 14c10 0 12 12 19 18"/>
+    <path d="M9 32h19"/>
+    <path d="M9 50c10 0 12-12 19-18"/>
+    <path d="M34 32h16"/>
+  </g>
+  <circle cx="30" cy="32" r="5" fill="currentColor"/>
+  <path d="M48 26l7 6-7 6" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>
