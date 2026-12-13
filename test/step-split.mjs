@@ -1,0 +1,95 @@
+/**
+ * One ACP turn, read back as a sequence of harness steps.
+ *
+ * The display rule this guards: the chat layer anchors one assistant node per
+ * step at that step's first visible chunk, and every tool card is a node of its
+ * own anchored at its `tool/call`. A turn delivered as a single step therefore
+ * draws all of its thinking above all of its cards; a native model, which takes
+ * one step per model round, interleaves them. The pump marks each finished tool
+ * round with `cv-cut`, and this step reader hands the harness one step per round
+ * while renumbering blocks from zero for each one.
+ *
+ *   node test/step-split.mjs
+ */
+
+import assert from 'node:assert/strict'
+import { StepStream } from '../lib/acp.js'
+
+let checks = 0
+const check = (name, actual, expected) => {
+  checks += 1
+  try {
+    assert.deepEqual(actual, expected)
+  } catch {
+    console.log(`FAIL ${name}\n  expected ${JSON.stringify(expected)}\n  actual   ${JSON.stringify(actual)}`)
+    process.exitCode = 1
+  }
+}
+
+/** Collect one step's chunks. */
+async function step(live) {
+  const chunks = []
+  for await (const chunk of live.read()) chunks.push(chunk)
+  return chunks
+}
+
+// A turn with two rounds: thinking, card, thinking — and a finish at the end.
+const pump = (async function* () {
+  yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+  yield { type: 'reasoning-delta', index: 0, text: '第一段' }
+  yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: '第一段' } }
+  yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 2 } }
+  yield { type: 'cv-cut' }
+  yield { type: 'block-start', index: 1, blockType: 'reasoning' }
+  yield { type: 'reasoning-delta', index: 1, text: '第二段' }
+  yield { type: 'block-end', index: 1, block: { type: 'reasoning', text: '第二段' } }
+  yield { type: 'block-start', index: 2, blockType: 'text' }
+  yield { type: 'text-delta', index: 2, text: '答案' }
+  yield { type: 'block-end', index: 2, block: { type: 'text', text: '答案' } }
+  yield { type: 'finish', reason: { kind: 'stop' } }
+})()
+
+const live = new StepStream(pump)
+void live.drive()
+
+const first = await step(live)
+check(
+  '第一轮：思考、用量、本步自己的 finish',
+  first.map((chunk) => chunk.type),
+  ['block-start', 'reasoning-delta', 'block-end', 'usage', 'finish'],
+)
+check('第一轮 finish 是收尾而不是结束', first.at(-1).reason, { kind: 'stop' })
+check('第一轮块号从 0 起', first[0].index, 0)
+check('边界被记下', live.cut, true)
+check('takeCut 取走并清空', [live.takeCut(), live.cut], [true, false])
+check('回合还在跑', live.done, false)
+
+const second = await step(live)
+check('第二轮块号重新从 0 起', second.filter((chunk) => chunk.type === 'block-start').map((c) => c.index), [0, 1])
+check(
+  '第二轮的增量跟着自己的块走',
+  second.filter((chunk) => chunk.index !== undefined).map((chunk) => chunk.index),
+  [0, 0, 0, 1, 1, 1],
+)
+check('第二轮最后是 pump 自己的 finish', second.at(-1).type, 'finish')
+check('回合结束', live.done, true)
+check('没有多出来的边界', live.cut, false)
+
+// A round that produces nothing still has to close its step with content, or
+// the harness ends up with an empty assistant message.
+const empty = new StepStream(
+  (async function* () {
+    yield { type: 'cv-cut' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  })(),
+)
+void empty.drive()
+const note = await step(empty)
+check(
+  '空步补一条说明',
+  note.map((chunk) => chunk.type),
+  ['block-start', 'text-delta', 'block-end', 'finish'],
+)
+check('补的说明可读', note[1].text.length > 0, true)
+
+console.log(process.exitCode === 1 ? `${checks} checks, failures above` : 'all checks passed')
