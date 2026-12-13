@@ -92,4 +92,24 @@ check(
 )
 check('补的说明可读', note[1].text.length > 0, true)
 
+// A failing pump must fail the step that reads it, not escape into nothing: the
+// driver runs outside the harness's stream, so an escaping rejection kills the
+// whole DSH process instead of failing one turn.
+const broken = new StepStream(
+  (async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text: '半截' }
+    throw new Error('agent died')
+  })(),
+)
+void broken.drive()
+let caught
+try {
+  for await (const chunk of broken.read()) void chunk
+} catch (error) {
+  caught = error
+}
+check('pump 的失败由这一步骤抛出', caught?.message, 'agent died')
+check('失败后回合算结束', broken.done, true)
+
 console.log(process.exitCode === 1 ? `${checks} checks, failures above` : 'all checks passed')
