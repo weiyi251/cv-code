@@ -1,6 +1,6 @@
 {
   "name": "@local/cv-code",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "type": "module",
   "description": "ACP agents as harness models: sessions that survive restarts, tools that show up as cards, and approvals that go through the harness",
