@@ -119,6 +119,8 @@ check('答案在卡片之后', last, '全部通过。')
 check('结果带上了卡片的内容', steps[1].written.at(-1).data.message.content, [
   { type: 'text', text: 'ok' },
 ])
+const cardCall = steps[1].written.find((event) => event.type === 'tool/call')
+check('卡片的输入从 pending 通知里保住了', JSON.parse(cardCall.data.arguments), { command: 'npm test' })
 
 setSessionAccessors(undefined)
 

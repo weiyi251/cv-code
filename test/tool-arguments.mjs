@@ -36,7 +36,8 @@ check('新参数会覆盖旧的', toolArgumentsOf(remembered, { toolCallId: 'a',
 })
 check('没有参数也没有记忆时给空对象', toolArgumentsOf(remembered, { toolCallId: 'b' }), {})
 check('没有调用 id 也不会记错人', toolArgumentsOf(remembered, { rawInput: { x: 1 } }), { x: 1 })
-check('字符串参数原样透传', toolArgumentsOf(remembered, { toolCallId: 'c', rawInput: '{"a":1}' }), '{"a":1}')
+check('JSON 字符串参数解析成对象', toolArgumentsOf(remembered, { toolCallId: 'c', rawInput: '{"a":1}' }), { a: 1 })
+check('非 JSON 字符串原样透传', toolArgumentsOf(remembered, { toolCallId: 'e', rawInput: 'just text' }), 'just text')
 check('真空数组保留', toolArgumentsOf(remembered, { toolCallId: 'd', rawInput: [] }), [])
 
 console.log(process.exitCode === 1 ? `${checks} checks, failures above` : 'all checks passed')

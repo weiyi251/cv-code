@@ -32,13 +32,20 @@ function message(text) {
 function runTurn() {
   thought('先想一想。')
   message('我跑一下测试。')
+  // Shaped like CodeBuddy: the input arrives on an early `pending` notice
+  // and is omitted from the later `in_progress` / `completed` ones.
   update({
     sessionUpdate: 'tool_call',
     toolCallId: 'call-1',
     title: 'npm test',
     kind: 'execute',
+    status: 'pending',
+    rawInput: '{"command":"npm test"}',
+  })
+  update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'call-1',
     status: 'in_progress',
-    rawInput: { command: 'npm test' },
   })
   update({
     sessionUpdate: 'tool_call_update',
