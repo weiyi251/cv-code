@@ -187,5 +187,19 @@ check(
   String(byShim),
 )
 
+console.log('\n[12] doubao CLI is a built-in preset')
+const doubaoEntry = presets.find((preset) => preset.id === 'doubao')
+check('doubao preset listed', doubaoEntry?.command === 'doubao', JSON.stringify(doubaoEntry))
+check('doubao uses acp serve', doubaoEntry?.args?.join(' ') === 'acp serve', String(doubaoEntry?.args))
+check(
+  'doubao npm recipe',
+  installRecipeFor('doubao')?.join(' ') === 'npm install -g @bytedance/doubao-cli',
+  String(installRecipeFor('doubao')),
+)
+check(
+  'doubao shim matches',
+  installRecipeFor('doubao.cmd')?.join(' ') === 'npm install -g @bytedance/doubao-cli',
+)
+
 console.log(failures === 0 ? '\nall checks passed\n' : `\n${failures} check(s) failed\n`)
 process.exit(failures === 0 ? 0 : 1)
