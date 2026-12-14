@@ -37,7 +37,7 @@ function runTurn() {
   update({
     sessionUpdate: 'tool_call',
     toolCallId: 'call-1',
-    title: 'npm test',
+    title: 'Bash', // CodeBuddy reports its runner with a capital B
     kind: 'execute',
     status: 'pending',
     rawInput: '{"command":"npm test"}',

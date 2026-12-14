@@ -121,6 +121,7 @@ check('结果带上了卡片的内容', steps[1].written.at(-1).data.message.con
 ])
 const cardCall = steps[1].written.find((event) => event.type === 'tool/call')
 check('卡片的输入从 pending 通知里保住了', JSON.parse(cardCall.data.arguments), { command: 'npm test' })
+check('卡片名规范化成 UI 认识的 bash', cardCall.data.name, 'bash')
 
 setSessionAccessors(undefined)
 
